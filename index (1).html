@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>نظام مسح الباركود</title>
+
+  <!-- مكتبة مسح الباركود -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+
+  <!-- خط عربي مميز -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ===== المتغيرات ===== */
+    :root {
+      --bg:        #0b0f1a;
+      --surface:   #111827;
+      --card:      #1a2235;
+      --border:    #2a3a55;
+      --accent:    #00e5ff;
+      --accent2:   #0080ff;
+      --success:   #00e676;
+      --warning:   #ffd600;
+      --danger:    #ff1744;
+      --text:      #e8eaf6;
+      --muted:     #7986a0;
+      --radius:    14px;
+      --shadow:    0 8px 32px rgba(0,0,0,.45);
+    }
+
+    /* ===== إعادة الضبط ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Cairo', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      direction: rtl;
+    }
+
+    /* ===== خلفية متحركة ===== */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 20% 20%, rgba(0,229,255,.07) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 50% at 80% 80%, rgba(0,128,255,.07) 0%, transparent 60%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ===== الحاوية الرئيسية ===== */
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+    }
+
+    /* ===== الرأس ===== */
+    header {
+      text-align: center;
+      padding: 40px 0 32px;
+    }
+
+    .logo-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 10px;
+    }
+
+    .logo-icon {
+      width: 52px; height: 52px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 26px;
+      box-shadow: 0 0 24px rgba(0,229,255,.35);
+    }
+
+    header h1 {
+      font-size: clamp(1.5rem, 4vw, 2.2rem);
+      font-weight: 900;
+      background: linear-gradient(90deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: .95rem;
+      margin-top: 6px;
+    }
+
+    /* ===== بطاقة ===== */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .card-header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1rem;
+    }
+
+    .card-header .icon {
+      width: 32px; height: 32px;
+      background: rgba(0,229,255,.12);
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    .card-body { padding: 24px; }
+
+    /* ===== قسم الكاميرا ===== */
+    #scanner-section { margin-bottom: 24px; }
+
+    #reader-wrapper {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #000;
+      display: none;
+      margin-bottom: 20px;
+    }
+
+    #reader {
+      width: 100%;
+      min-height: 260px;
+    }
+
+    /* إطار المسح المتحرك */
+    .scan-frame {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .scan-frame::before {
+      content: '';
+      width: 200px; height: 200px;
+      border: 2px solid var(--accent);
+      border-radius: 8px;
+      box-shadow: 0 0 0 4000px rgba(0,0,0,.45),
+                  inset 0 0 20px rgba(0,229,255,.15);
+    }
+
+    .scan-line {
+      position: absolute;
+      left: 50%; transform: translateX(-50%);
+      width: 180px;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent), transparent);
+      animation: scanMove 2s ease-in-out infinite;
+      top: calc(50% - 90px);
+    }
+
+    @keyframes scanMove {
+      0%   { top: calc(50% - 90px); opacity: 1; }
+      50%  { top: calc(50% + 88px); opacity: 1; }
+      100% { top: calc(50% - 90px); opacity: 1; }
+    }
+
+    /* ===== الأزرار ===== */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 13px 26px;
+      border: none;
+      border-radius: 10px;
+      font-family: 'Cairo', sans-serif;
+      font-size: .95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all .2s;
+      letter-spacing: .3px;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #000;
+      box-shadow: 0 4px 20px rgba(0,229,255,.3);
+    }
+
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(0,229,255,.45); }
+
+    .btn-danger {
+      background: rgba(255,23,68,.12);
+      color: var(--danger);
+      border: 1px solid rgba(255,23,68,.3);
+    }
+
+    .btn-danger:hover { background: rgba(255,23,68,.2); }
+
+    .btn-success {
+      background: linear-gradient(135deg, #00c853, var(--success));
+      color: #000;
+      box-shadow: 0 4px 20px rgba(0,230,118,.25);
+    }
+
+    .btn-success:hover { transform: translateY(-2px); }
+
+    .btn-warning {
+      background: linear-gradient(135deg, #ff8f00, var(--warning));
+      color: #000;
+      box-shadow: 0 4px 20px rgba(255,214,0,.2);
+    }
+
+    .btn-warning:hover { transform: translateY(-2px); }
+
+    .btn-sm { padding: 8px 16px; font-size: .85rem; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+
+    /* ===== نتيجة المسح ===== */
+    #result-box {
+      display: none;
+      background: rgba(0,230,118,.07);
+      border: 1px solid rgba(0,230,118,.3);
+      border-radius: 12px;
+      padding: 20px 24px;
+      margin-top: 20px;
+      animation: fadeIn .4s ease;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    #result-box .result-title {
+      font-size: .8rem;
+      font-weight: 600;
+      color: var(--success);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 14px;
+    }
+
+    .result-item label {
+      display: block;
+      font-size: .75rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .result-item span {
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    /* ===== حالة عدم التعرف ===== */
+    #unknown-box {
+      display: none;
+      background: rgba(255,214,0,.07);
+      border: 1px solid rgba(255,214,0,.3);
+      border-radius: 12px;
+      padding: 16px 24px;
+      margin-top: 20px;
+      font-weight: 600;
+      color: var(--warning);
+      animation: fadeIn .3s ease;
+    }
+
+    /* ===== الجدول ===== */
+    #history-section { margin-top: 24px; }
+
+    .table-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .badge {
+      background: rgba(0,229,255,.15);
+      color: var(--accent);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: .8rem;
+      font-weight: 700;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .9rem;
+    }
+
+    thead th {
+      background: var(--surface);
+      padding: 14px 20px;
+      text-align: right;
+      font-weight: 700;
+      font-size: .8rem;
+      letter-spacing: .5px;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid rgba(42,58,85,.5);
+      transition: background .15s;
+    }
+
+    tbody tr:hover { background: rgba(0,229,255,.04); }
+
+    tbody td {
+      padding: 14px 20px;
+      white-space: nowrap;
+    }
+
+    .site-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0,128,255,.12);
+      color: var(--accent);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-weight: 700;
+      font-size: .85rem;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 50px 20px;
+      color: var(--muted);
+    }
+
+    .empty-state .empty-icon { font-size: 3rem; margin-bottom: 12px; }
+    .empty-state p { font-size: .95rem; }
+
+    /* ===== نبض عند النجاح ===== */
+    .pulse {
+      animation: pulse .6s ease;
+    }
+
+    @keyframes pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(0,230,118,.5); }
+      70%  { box-shadow: 0 0 0 18px rgba(0,230,118,0); }
+      100% { box-shadow: 0 0 0 0 rgba(0,230,118,0); }
+    }
+
+    /* ===== تجاوب الجوال ===== */
+    @media (max-width: 600px) {
+      .card-body { padding: 16px; }
+      .table-actions { flex-direction: column; align-items: flex-start; }
+    }
+
+    /* ===== شريط المعلومات ===== */
+    .info-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 12px 0 0;
+    }
+
+    .info-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: .8rem;
+      color: var(--muted);
+    }
+
+    .info-chip strong { color: var(--text); }
+
+    /* ===== تأثير التحميل ===== */
+    #scan-status {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: .9rem;
+      padding: 10px 0;
+    }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <!-- الرأس -->
+  <header>
+    <div class="logo-wrap">
+      <div class="logo-icon">📡</div>
+      <h1>نظام مسح الباركود</h1>
+    </div>
+    <p>امسح الباركود لتسجيل الدخول إلى الموقع وحفظ السجل</p>
+    <div class="info-bar" id="info-bar">
+      <div class="info-chip">🕐 <strong id="live-time">--:--:--</strong></div>
+      <div class="info-chip">📅 <strong id="live-date">--/--/----</strong></div>
+      <div class="info-chip">💾 سجلات: <strong id="records-count">0</strong></div>
+    </div>
+  </header>
+
+  <!-- قسم الكاميرا -->
+  <section id="scanner-section" class="card">
+    <div class="card-header">
+      <div class="icon">📷</div>
+      ماسح الباركود
+    </div>
+    <div class="card-body">
+
+      <!-- غلاف الكاميرا -->
+      <div id="reader-wrapper">
+        <div id="reader"></div>
+        <div class="scan-frame">
+          <div class="scan-line"></div>
+        </div>
+      </div>
+
+      <!-- حالة التهيئة -->
+      <div id="scan-status">
+        <div class="spinner"></div>
+        جارٍ تشغيل الكاميرا…
+      </div>
+
+      <!-- أزرار التحكم -->
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-start" onclick="startScanner()">
+          ▶ بدء المسح
+        </button>
+        <button class="btn btn-danger" id="btn-stop" onclick="stopScanner()" style="display:none">
+          ⏹ إيقاف المسح
+        </button>
+      </div>
+
+      <!-- نتيجة المسح - نجاح -->
+      <div id="result-box">
+        <div class="result-title">✅ تم المسح بنجاح</div>
+        <div class="result-grid">
+          <div class="result-item">
+            <label>📍 اسم الموقع</label>
+            <span id="res-site">—</span>
+          </div>
+          <div class="result-item">
+            <label>🔢 رمز الباركود</label>
+            <span id="res-code">—</span>
+          </div>
+          <div class="result-item">
+            <label>📅 التاريخ</label>
+            <span id="res-date">—</span>
+          </div>
+          <div class="result-item">
+            <label>🕐 الوقت</label>
+            <span id="res-time">—</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- نتيجة - باركود غير معروف -->
+      <div id="unknown-box">
+        ⚠️ باركود غير موجود في النظام:&nbsp;<span id="res-unknown"></span>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- جدول السجلات -->
+  <section id="history-section" class="card" style="margin-top:24px">
+    <div class="table-actions">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="card-header" style="padding:0;border:none">
+          <div class="icon">📋</div>
+          سجل عمليات المسح
+        </div>
+        <span class="badge" id="badge-count">0</span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <button class="btn btn-success btn-sm" onclick="exportCSV()">⬇ تصدير Excel</button>
+        <button class="btn btn-danger  btn-sm" onclick="clearHistory()">🗑 مسح السجل</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>اسم الموقع</th>
+            <th>رمز الباركود</th>
+            <th>التاريخ</th>
+            <th>الوقت</th>
+          </tr>
+        </thead>
+        <tbody id="history-body"></tbody>
+      </table>
+      <div class="empty-state" id="empty-state">
+        <div class="empty-icon">📭</div>
+        <p>لا توجد سجلات بعد. ابدأ بمسح باركود!</p>
+      </div>
+    </div>
+  </section>
+
+</div><!-- /.container -->
+
+<!-- ===== JavaScript ===== -->
+<script>
+/* ============================================================
+   ✏️ قاموس الباركودات — عدّل هنا لإضافة مواقعك
+   "رمز_الباركود" : "اسم الموقع"
+============================================================ */
+const SITES = {
+  "123456"  : "مستودع المنطقة الشمالية",
+  "789101"  : "مستودع المنطقة الجنوبية",
+  "112233"  : "مصنع الإنتاج - خط أ",
+  "445566"  : "مصنع الإنتاج - خط ب",
+  "778899"  : "مكتب الاستقبال الرئيسي",
+  "001122"  : "قسم التوزيع",
+  "334455"  : "المركز اللوجستي",
+};
+
+/* ============================================================
+   المتغيرات العامة
+============================================================ */
+let html5QrCode = null;
+let scanning    = false;
+let lastCode    = "";
+let cooldown    = false;   // منع قراءة نفس الكود مرتين متتاليتين
+
+const STORAGE_KEY = "barcode_scan_history";
+
+/* ============================================================
+   الساعة الحية
+============================================================ */
+function updateClock() {
+  const now = new Date();
+  document.getElementById("live-time").textContent =
+    now.toLocaleTimeString("ar-SA", { hour12: false });
+  document.getElementById("live-date").textContent =
+    now.toLocaleDateString("ar-EG");
+}
+updateClock();
+setInterval(updateClock, 1000);
+
+/* ============================================================
+   LocalStorage
+============================================================ */
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; }
+  catch { return []; }
+}
+
+function saveHistory(arr) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
+}
+
+/* ============================================================
+   بناء الجدول
+============================================================ */
+function renderTable() {
+  const data  = loadHistory();
+  const tbody = document.getElementById("history-body");
+  const empty = document.getElementById("empty-state");
+  const badge = document.getElementById("badge-count");
+  const recEl = document.getElementById("records-count");
+
+  badge.textContent  = data.length;
+  recEl.textContent  = data.length;
+
+  if (data.length === 0) {
+    tbody.innerHTML = "";
+    empty.style.display = "block";
+    return;
+  }
+
+  empty.style.display = "none";
+  tbody.innerHTML = data.map((r, i) => `
+    <tr>
+      <td style="color:var(--muted);font-size:.8rem">${data.length - i}</td>
+      <td><span class="site-chip">📍 ${r.site}</span></td>
+      <td style="font-family:monospace;color:var(--muted)">${r.code}</td>
+      <td>${r.date}</td>
+      <td style="color:var(--accent)">${r.time}</td>
+    </tr>
+  `).join("");
+}
+
+/* ============================================================
+   حفظ سجل جديد
+============================================================ */
+function saveRecord(code, site) {
+  const now    = new Date();
+  const record = {
+    site : site,
+    code : code,
+    date : now.toLocaleDateString("ar-EG"),
+    time : now.toLocaleTimeString("ar-SA", { hour12: false }),
+    ts   : now.toISOString()
+  };
+  const hist = loadHistory();
+  hist.unshift(record);            // الأحدث أولاً
+  saveHistory(hist);
+  renderTable();
+  return record;
+}
+
+/* ============================================================
+   صوت التنبيه (Web Audio API — بدون ملف خارجي)
+============================================================ */
+function playBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctx.currentTime);
+    gain.gain.setValueAtTime(.4, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(.001, ctx.currentTime + .4);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + .4);
+  } catch {}
+}
+
+/* ============================================================
+   عرض نتيجة المسح
+============================================================ */
+function showResult(code, site) {
+  const rec = saveRecord(code, site);
+
+  document.getElementById("res-site").textContent = site;
+  document.getElementById("res-code").textContent = code;
+  document.getElementById("res-date").textContent = rec.date;
+  document.getElementById("res-time").textContent = rec.time;
+
+  const box = document.getElementById("result-box");
+  box.style.display = "block";
+  box.classList.remove("pulse");
+  void box.offsetWidth;           // إعادة رسم لتطبيق الأنيميشن
+  box.classList.add("pulse");
+
+  document.getElementById("unknown-box").style.display = "none";
+  playBeep();
+}
+
+function showUnknown(code) {
+  document.getElementById("res-unknown").textContent = code;
+  document.getElementById("unknown-box").style.display = "block";
+  document.getElementById("result-box").style.display  = "none";
+}
+
+/* ============================================================
+   معالجة نجاح المسح
+============================================================ */
+function onScanSuccess(decodedText) {
+  if (cooldown || decodedText === lastCode) return;
+
+  lastCode = decodedText;
+  cooldown = true;
+  setTimeout(() => { cooldown = false; lastCode = ""; }, 3000);
+
+  const site = SITES[decodedText.trim()];
+  if (site) {
+    showResult(decodedText.trim(), site);
+  } else {
+    showUnknown(decodedText.trim());
+  }
+}
+
+/* ============================================================
+   تشغيل الماسح
+============================================================ */
+function startScanner() {
+  if (scanning) return;
+
+  document.getElementById("reader-wrapper").style.display = "block";
+  document.getElementById("scan-status").style.display    = "flex";
+  document.getElementById("btn-start").style.display      = "none";
+  document.getElementById("btn-stop").style.display       = "inline-flex";
+  document.getElementById("result-box").style.display     = "none";
+  document.getElementById("unknown-box").style.display    = "none";
+
+  html5QrCode = new Html5Qrcode("reader");
+
+  const config = {
+    fps           : 10,
+    qrbox         : { width: 200, height: 200 },
+    rememberLastUsedCamera : true,
+    aspectRatio   : 1.4,
+    formatsToSupport: [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E,
+    ]
+  };
+
+  html5QrCode.start(
+    { facingMode: "environment" },
+    config,
+    onScanSuccess,
+    () => {}  // تجاهل أخطاء الإطار
+  )
+  .then(() => {
+    scanning = true;
+    document.getElementById("scan-status").style.display = "none";
+  })
+  .catch(err => {
+    document.getElementById("scan-status").style.display = "none";
+    alert("⚠️ تعذّر الوصول إلى الكاميرا:\n" + err);
+    resetScannerUI();
+  });
+}
+
+/* ============================================================
+   إيقاف الماسح
+============================================================ */
+function stopScanner() {
+  if (!html5QrCode) return;
+  html5QrCode.stop()
+    .then(() => { html5QrCode.clear(); resetScannerUI(); })
+    .catch(() => resetScannerUI());
+}
+
+function resetScannerUI() {
+  scanning = false;
+  document.getElementById("reader-wrapper").style.display = "none";
+  document.getElementById("scan-status").style.display    = "none";
+  document.getElementById("btn-start").style.display      = "inline-flex";
+  document.getElementById("btn-stop").style.display       = "none";
+}
+
+/* ============================================================
+   تصدير CSV
+============================================================ */
+function exportCSV() {
+  const data = loadHistory();
+  if (data.length === 0) { alert("لا توجد بيانات للتصدير."); return; }
+
+  const BOM  = "\uFEFF";  // دعم Unicode في Excel
+  const head = "اسم الموقع,رمز الباركود,التاريخ,الوقت\n";
+  const rows = data.map(r =>
+    `"${r.site}","${r.code}","${r.date}","${r.time}"`
+  ).join("\n");
+
+  const blob  = new Blob([BOM + head + rows], { type: "text/csv;charset=utf-8;" });
+  const url   = URL.createObjectURL(blob);
+  const link  = document.createElement("a");
+  const today = new Date().toISOString().slice(0, 10);
+
+  link.href     = url;
+  link.download = `barcode_log_${today}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+/* ============================================================
+   مسح السجل
+============================================================ */
+function clearHistory() {
+  if (!confirm("هل أنت متأكد من حذف جميع السجلات؟")) return;
+  localStorage.removeItem(STORAGE_KEY);
+  renderTable();
+}
+
+/* ============================================================
+   تهيئة عند تحميل الصفحة
+============================================================ */
+renderTable();
+</script>
+
+</body>
+</html>
